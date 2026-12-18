@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+ROOT=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -48,6 +48,26 @@ test "$legacy_args" = "-c $SNAP_COMMON/mosquitto.conf"
 # once and survives subsequent content changes.
 rm -f "$SNAP_COMMON/mosquitto.conf" "$SNAP_COMMON/.config-authority-v1"
 printf '%s\n' 'listener 1886 127.0.0.1' > "$SNAP_DATA/config/mosquitto.conf"
+
+# A full disk can leave a partial copy. The next launch must still import
+# the complete source, even if the partial file would parse as a valid config.
+mkdir "$TMPDIR/bin"
+cat > "$TMPDIR/bin/cp" <<'EOF'
+#!/bin/sh
+printf '%s\n' '# incomplete broker configuration' > "$2"
+exit 1
+EOF
+chmod +x "$TMPDIR/bin/cp"
+rm -f "$SNAP_COMMON/mosquitto.args"
+if PATH="$TMPDIR/bin:$PATH" sh "$ROOT/snap/local/launcher.sh" >/dev/null; then
+    echo "launcher accepted a partial broker configuration" >&2
+    exit 1
+fi
+test ! -e "$SNAP_COMMON/mosquitto.args"
+test ! -e "$SNAP_COMMON/mosquitto.conf"
+test ! -e "$SNAP_COMMON/.config-authority-v1"
+test -z "$(find "$SNAP_COMMON" -name '.mosquitto.conf.*' -print)"
+
 import_args=$(run_launcher)
 test "$import_args" = "-c $SNAP_COMMON/mosquitto.conf"
 grep -q '^listener 1886 127.0.0.1$' "$SNAP_COMMON/mosquitto.conf"
