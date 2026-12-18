@@ -37,11 +37,12 @@ if [ ! -e "$CANONICAL_CONFIG" ]; then
     IMPORT_SOURCE="$CONTENT_CONFIG"
     IMPORT_KIND="content-interface"
   fi
-  TEMP_CONFIG=$(mktemp "$COMMON/.mosquitto.conf.XXXXXX")
+  TEMP_CONFIG=$(mktemp "$COMMON/.mosquitto.conf.XXXXXX") || exit 1
   trap 'rm -f "$TEMP_CONFIG"' EXIT HUP INT TERM
-  cp "$IMPORT_SOURCE" "$TEMP_CONFIG"
-  chmod 600 "$TEMP_CONFIG"
-  mv -f "$TEMP_CONFIG" "$CANONICAL_CONFIG"
+  # A partial copy would become authoritative across every subsequent restart.
+  cp "$IMPORT_SOURCE" "$TEMP_CONFIG" || exit 1
+  chmod 600 "$TEMP_CONFIG" || exit 1
+  mv -f "$TEMP_CONFIG" "$CANONICAL_CONFIG" || exit 1
   trap - EXIT HUP INT TERM
   printf 'schema_version=1\nauthority=%s\nimported_from=%s\n' \
     "$CANONICAL_CONFIG" "$IMPORT_KIND" > "$MIGRATION_MARKER"
